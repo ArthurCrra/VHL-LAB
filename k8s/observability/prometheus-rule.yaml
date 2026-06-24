@@ -1,0 +1,32 @@
+---
+# Regra de alerta (sem receiver: só define a regra, não notifica).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: lab-vhl-app-rules
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: lab-vhl-app
+      rules:
+        # Alerta principal: WordPress sem réplica disponível.
+        - alert: WordPressDown
+          expr: kube_deployment_status_replicas_available{namespace="app", deployment="wordpress"} == 0
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "WordPress está indisponível"
+            description: "O deployment wordpress (namespace app) está sem réplicas disponíveis há mais de 2 minutos."
+
+        # Alerta secundário: MySQL sem réplica disponível.
+        - alert: MySQLDown
+          expr: kube_deployment_status_replicas_available{namespace="app", deployment="mysql"} == 0
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "MySQL está indisponível"
+            description: "O deployment mysql (namespace app) está sem réplicas disponíveis há mais de 2 minutos."

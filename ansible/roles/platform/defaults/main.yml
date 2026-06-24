@@ -1,0 +1,4 @@
+---
+cert_manager_version: "v1.16.2"
+kube_prometheus_stack_version: "67.4.0"
+kubeconfig_path: "/etc/rancher/k3s/k3s.yaml"

@@ -1,0 +1,4 @@
+---
+k3s_version: "v1.32.11+k3s1"
+k3s_node_ip: "192.168.56.20" # vai no --tls-san para o kubeconfig funcionar do host
+helm_version: "v3.16.4"

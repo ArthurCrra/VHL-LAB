@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  lint-yaml:
+    name: Lint YAML
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: yamllint
+        run: |
+          pipx install yamllint
+          yamllint .
+
+  lint-ansible:
+    name: Lint Ansible
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: ansible-lint
+        run: |
+          pip install ansible-lint
+          ansible-lint ansible/
+
+  validate-manifests:
+    name: Validate Kubernetes manifests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install kustomize + kubeconform
+        run: |
+          curl -sLo kustomize.tar.gz https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv5.4.3/kustomize_v5.4.3_linux_amd64.tar.gz
+          tar -xzf kustomize.tar.gz && sudo mv kustomize /usr/local/bin/
+          curl -sLo kubeconform.tar.gz https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz
+          tar -xzf kubeconform.tar.gz && sudo mv kubeconform /usr/local/bin/
+
+      - name: kustomize build (app)
+        run: kustomize build k8s/app > /tmp/app.yaml && cat /tmp/app.yaml
+
+      - name: Validate manifests with kubeconform
+        # -ignore-missing-schemas: CRDs (cert-manager, Prometheus Operator) não
+        # têm schema no catálogo padrão; validamos o que é core/built-in.
+        run: |
+          kubeconform -strict -ignore-missing-schemas -summary /tmp/app.yaml
+          kubeconform -strict -ignore-missing-schemas -summary \
+            k8s/tls/cluster-issuer.yaml \
+            k8s/observability/prometheus-rule.yaml

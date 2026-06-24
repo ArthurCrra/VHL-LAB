@@ -1,0 +1,3 @@
+---
+manifests_dir: "/vagrant/k8s"
+kubeconfig_path: "/etc/rancher/k3s/k3s.yaml"

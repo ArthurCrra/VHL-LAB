@@ -1,0 +1,34 @@
+---
+# Aplica os manifests na ordem: TLS -> app -> regra de alerta.
+- name: Define KUBECONFIG para o kubectl
+  ansible.builtin.set_fact:
+    kube_env:
+      KUBECONFIG: "{{ kubeconfig_path }}"
+
+- name: Aplica os ClusterIssuers e a CA self-signed (TLS)
+  ansible.builtin.command: kubectl apply -f {{ manifests_dir }}/tls/cluster-issuer.yaml
+  environment: "{{ kube_env }}"
+  register: tls_apply
+  changed_when: "'created' in tls_apply.stdout or 'configured' in tls_apply.stdout"
+
+- name: Aplica a aplicação (WordPress + MySQL + Ingress) via kustomize
+  ansible.builtin.command: kubectl apply -k {{ manifests_dir }}/app
+  environment: "{{ kube_env }}"
+  register: app_apply
+  changed_when: "'created' in app_apply.stdout or 'configured' in app_apply.stdout"
+
+- name: Aplica a regra de alerta (PrometheusRule)
+  ansible.builtin.command: kubectl apply -f {{ manifests_dir }}/observability/prometheus-rule.yaml
+  environment: "{{ kube_env }}"
+  register: rule_apply
+  changed_when: "'created' in rule_apply.stdout or 'configured' in rule_apply.stdout"
+
+- name: Aguarda o MySQL ficar disponível
+  ansible.builtin.command: kubectl -n app rollout status deploy/mysql --timeout=180s
+  environment: "{{ kube_env }}"
+  changed_when: false
+
+- name: Aguarda o WordPress ficar disponível
+  ansible.builtin.command: kubectl -n app rollout status deploy/wordpress --timeout=180s
+  environment: "{{ kube_env }}"
+  changed_when: false

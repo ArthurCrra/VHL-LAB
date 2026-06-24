@@ -1,0 +1,59 @@
+---
+# cert-manager + kube-prometheus-stack via Helm.
+- name: Define KUBECONFIG para helm/kubectl
+  ansible.builtin.set_fact:
+    kube_env:
+      KUBECONFIG: "{{ kubeconfig_path }}"
+
+# ─── cert-manager ──────────────────────────────────────────
+- name: Adiciona o repo Helm da Jetstack
+  ansible.builtin.command: helm repo add jetstack https://charts.jetstack.io
+  environment: "{{ kube_env }}"
+  register: repo_jetstack
+  changed_when: "'has been added' in repo_jetstack.stdout"
+
+- name: Adiciona o repo Helm do prometheus-community
+  ansible.builtin.command: helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+  environment: "{{ kube_env }}"
+  register: repo_prom
+  changed_when: "'has been added' in repo_prom.stdout"
+
+- name: Atualiza os repos Helm
+  ansible.builtin.command: helm repo update
+  environment: "{{ kube_env }}"
+  changed_when: false
+
+- name: Instala/atualiza o cert-manager
+  ansible.builtin.command: >-
+    helm upgrade --install cert-manager jetstack/cert-manager
+    --namespace cert-manager --create-namespace
+    --version {{ cert_manager_version }}
+    --set crds.enabled=true
+    --wait --timeout 5m
+  environment: "{{ kube_env }}"
+  register: cert_manager_install
+  changed_when: "'has been upgraded' in cert_manager_install.stdout or 'has been installed' in cert_manager_install.stdout"
+
+- name: Aguarda o webhook do cert-manager ficar disponível
+  ansible.builtin.command: >-
+    kubectl -n cert-manager rollout status deploy/cert-manager-webhook --timeout=120s
+  environment: "{{ kube_env }}"
+  changed_when: false
+
+# ─── kube-prometheus-stack ─────────────────────────────────
+- name: Copia os values do kube-prometheus-stack
+  ansible.builtin.copy:
+    src: kube-prometheus-values.yaml
+    dest: /tmp/kube-prometheus-values.yaml
+    mode: "0644"
+
+- name: Instala/atualiza o kube-prometheus-stack
+  ansible.builtin.command: >-
+    helm upgrade --install kube-prometheus-stack prometheus-community/kube-prometheus-stack
+    --namespace monitoring --create-namespace
+    --version {{ kube_prometheus_stack_version }}
+    -f /tmp/kube-prometheus-values.yaml
+    --wait --timeout 10m
+  environment: "{{ kube_env }}"
+  register: kps_install
+  changed_when: "'has been upgraded' in kps_install.stdout or 'has been installed' in kps_install.stdout"

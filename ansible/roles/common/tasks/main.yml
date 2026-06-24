@@ -1,0 +1,27 @@
+---
+- name: Atualiza o cache do apt
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Instala pacotes base
+  ansible.builtin.apt:
+    name:
+      - curl
+      - apt-transport-https
+      - ca-certificates
+      - gnupg
+      - jq
+    state: present
+
+# Sem isto, Prometheus/Grafana estouram os limites de inotify do Ubuntu.
+- name: Define limites de inotify em /etc/sysctl.d
+  ansible.builtin.copy:
+    dest: /etc/sysctl.d/99-lab-vhl.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      fs.inotify.max_user_instances = 512
+      fs.inotify.max_user_watches = 524288
+  notify: Reload sysctl

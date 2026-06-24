@@ -1,0 +1,88 @@
+---
+# k3s single-node (Traefik/Ingress já vem embutido) + Helm.
+- name: Verifica se o k3s já está instalado
+  ansible.builtin.command: k3s --version
+  register: k3s_installed
+  changed_when: false
+  failed_when: false
+
+- name: Baixa o instalador do k3s
+  ansible.builtin.get_url:
+    url: https://get.k3s.io
+    dest: /tmp/install_k3s.sh
+    mode: "0755"
+  when: k3s_installed.rc != 0
+
+- name: Instala o k3s (single-node)
+  ansible.builtin.command: /tmp/install_k3s.sh
+  environment:
+    INSTALL_K3S_VERSION: "{{ k3s_version }}"
+    # kubeconfig legível pelo vagrant + IP privado no cert da API e no nó
+    INSTALL_K3S_EXEC: >-
+      server
+      --write-kubeconfig-mode 644
+      --tls-san {{ k3s_node_ip }}
+      --node-ip {{ k3s_node_ip }}
+      --node-external-ip {{ k3s_node_ip }}
+  args:
+    creates: /usr/local/bin/k3s
+  when: k3s_installed.rc != 0
+
+- name: Garante que o serviço k3s está ativo
+  ansible.builtin.service:
+    name: k3s
+    state: started
+    enabled: true
+
+- name: Aguarda o node ficar Ready
+  ansible.builtin.command: k3s kubectl wait --for=condition=Ready node --all --timeout=180s
+  register: node_ready
+  changed_when: false
+  retries: 6
+  delay: 10
+  until: node_ready.rc == 0
+
+# kubeconfig para usar kubectl sem sudo na VM
+- name: Cria diretório ~/.kube do usuário vagrant
+  ansible.builtin.file:
+    path: /home/vagrant/.kube
+    state: directory
+    owner: vagrant
+    group: vagrant
+    mode: "0755"
+
+- name: Copia o kubeconfig do k3s para o usuário vagrant
+  ansible.builtin.copy:
+    src: /etc/rancher/k3s/k3s.yaml
+    dest: /home/vagrant/.kube/config
+    remote_src: true
+    owner: vagrant
+    group: vagrant
+    mode: "0600"
+
+- name: Exporta KUBECONFIG no .bashrc do vagrant
+  ansible.builtin.lineinfile:
+    path: /home/vagrant/.bashrc
+    line: "export KUBECONFIG=$HOME/.kube/config"
+    create: true
+    owner: vagrant
+    group: vagrant
+
+- name: Verifica se o Helm já está instalado
+  ansible.builtin.command: helm version
+  register: helm_installed
+  changed_when: false
+  failed_when: false
+
+- name: Baixa o instalador do Helm
+  ansible.builtin.get_url:
+    url: https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3
+    dest: /tmp/get_helm.sh
+    mode: "0755"
+  when: helm_installed.rc != 0
+
+- name: Instala o Helm
+  ansible.builtin.command: /tmp/get_helm.sh --version {{ helm_version }}
+  args:
+    creates: /usr/local/bin/helm
+  when: helm_installed.rc != 0

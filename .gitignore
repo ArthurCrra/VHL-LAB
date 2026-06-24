@@ -1,0 +1,20 @@
+# Vagrant
+.vagrant/
+*.box
+
+# Ansible
+*.retry
+
+# Kubeconfig exportado da VM
+kubeconfig
+*.kubeconfig
+
+# Python / venv (caso use ansible em venv)
+.venv/
+__pycache__/
+
+# Editores
+.idea/
+.vscode/
+*.swp
+.DS_Store

@@ -1,0 +1,26 @@
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: wordpress
+  namespace: app
+  annotations:
+    # cert-manager emite o cert (secret wordpress-tls) via este ClusterIssuer
+    cert-manager.io/cluster-issuer: selfsigned-issuer
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - wordpress.vhl.lab
+      secretName: wordpress-tls
+  rules:
+    - host: wordpress.vhl.lab
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: wordpress
+                port:
+                  number: 80
